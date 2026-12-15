@@ -281,6 +281,11 @@ local function receive(result)
 		return
 	end
 
+	-- vim.uri_to_bufnr() creates a buffer when none exists, so check first. bufexists()
+	-- also matches a path that reaches the same file through a symlink.
+	if vim.fn.bufexists(vim.uri_to_fname(result.uri)) == 0 then
+		return
+	end
 	local bufnr = vim.uri_to_bufnr(result.uri)
 	if not vim.api.nvim_buf_is_loaded(bufnr) then
 		return

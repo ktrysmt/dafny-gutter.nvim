@@ -165,8 +165,17 @@ local function stop_animation()
 	end
 end
 
+local function has_visible_animation()
+	for bufnr in pairs(animated_buffers) do
+		if #vim.fn.win_findbuf(bufnr) > 0 then
+			return true
+		end
+	end
+	return false
+end
+
 local function sync_animation()
-	if not options.enabled or not options.animation.enabled or not next(animated_buffers) then
+	if not options.enabled or not options.animation.enabled or not has_visible_animation() then
 		stop_animation()
 		return
 	end
@@ -179,7 +188,7 @@ local function sync_animation()
 	update_connector_highlights()
 	animation_timer = (vim.uv or vim.loop).new_timer()
 	animation_timer:start(interval, interval, vim.schedule_wrap(function()
-		if not options.enabled or not next(animated_buffers) then
+		if not options.enabled or not has_visible_animation() then
 			stop_animation()
 			return
 		end
@@ -371,6 +380,9 @@ function M.setup(user_options)
 			sync_animation()
 		end,
 	})
+
+	-- The timer stops while no window shows an animated buffer; restart it on return.
+	vim.api.nvim_create_autocmd("BufWinEnter", { group = group, callback = sync_animation })
 
 	-- Distributions such as LazyVim set 'statuscolumn' during startup, so wrap it once
 	-- startup is done.

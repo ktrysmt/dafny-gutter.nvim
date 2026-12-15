@@ -25,14 +25,11 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
 
 ```lua
 {
-  "tendo/dafny-gutter.nvim",
-  lazy = false,
+  "ktrysmt/dafny-gutter.nvim",
+  ft = "dafny",
   opts = {},
 }
 ```
-
-The plugin must load before the Dafny LSP client starts, so it installs the
-custom notification handler in time.
 
 Configure the Dafny LSP server to publish its verification statuses:
 

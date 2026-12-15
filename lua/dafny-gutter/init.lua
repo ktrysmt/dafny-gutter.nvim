@@ -5,6 +5,8 @@ local animation_timer
 local animation_phase = 0
 local animation_elapsed = 0
 local animated_buffers = {}
+-- Per buffer: last notification received, kept while disabled so enable() can redraw it.
+local last_results = {}
 -- Per buffer: line number -> connector highlight for that line's wrapped screen rows.
 local wrapped_rows = {}
 local base_statuscolumn
@@ -199,16 +201,7 @@ local function sync_animation()
 	end))
 end
 
-local function render(result)
-	if not options.enabled or not result or not result.uri or type(result.perLineStatus) ~= "table" then
-		return
-	end
-
-	local bufnr = vim.uri_to_bufnr(result.uri)
-	if not vim.api.nvim_buf_is_loaded(bufnr) then
-		return
-	end
-
+local function render(bufnr, result)
 	vim.api.nvim_buf_clear_namespace(bufnr, namespace, 0, -1)
 
 	local line_statuses = result.perLineStatus
@@ -283,6 +276,22 @@ local function render(result)
 	sync_animation()
 end
 
+local function receive(result)
+	if not result or not result.uri or type(result.perLineStatus) ~= "table" then
+		return
+	end
+
+	local bufnr = vim.uri_to_bufnr(result.uri)
+	if not vim.api.nvim_buf_is_loaded(bufnr) then
+		return
+	end
+
+	last_results[bufnr] = result
+	if options.enabled then
+		render(bufnr, result)
+	end
+end
+
 function M.clear(bufnr)
 	bufnr = bufnr or 0
 	local resolved_bufnr = bufnr == 0 and vim.api.nvim_get_current_buf() or bufnr
@@ -327,6 +336,11 @@ end
 
 function M.enable()
 	options.enabled = true
+	for bufnr, result in pairs(last_results) do
+		if vim.api.nvim_buf_is_loaded(bufnr) then
+			render(bufnr, result)
+		end
+	end
 end
 
 function M.disable()
@@ -355,7 +369,7 @@ function M.setup(user_options)
 			vim.notify("Dafny gutter status error: " .. tostring(err.message or err), vim.log.levels.WARN)
 			return
 		end
-		render(result)
+		receive(result)
 	end
 
 	local group = vim.api.nvim_create_augroup("DafnyGutter", { clear = true })
@@ -368,6 +382,7 @@ function M.setup(user_options)
 		callback = function(event)
 			local client = vim.lsp.get_client_by_id(event.data.client_id)
 			if client and client.name == "dafny" then
+				last_results[event.buf] = nil
 				M.clear(event.buf)
 			end
 		end,
@@ -375,6 +390,7 @@ function M.setup(user_options)
 	vim.api.nvim_create_autocmd("BufWipeout", {
 		group = group,
 		callback = function(event)
+			last_results[event.buf] = nil
 			animated_buffers[event.buf] = nil
 			wrapped_rows[event.buf] = nil
 			sync_animation()
